@@ -1,0 +1,20 @@
+# .gitignore
+*.pyc
+__pycache__/
+.venv/
+venv/
+.env
+*.env
+.vscode/
+.idea/
+*.log
+*.sqlite
+*.db
+# Add any other files/folders you want to ignore
+
+# Local data and run output
+data/
+state/
+logs/
+backtest*.png
+backtest_trades.csv

@@ -1,0 +1,83 @@
+# config/strategy.yaml
+# Tuned 2026-12-16 with an in-sample (first 60%) / out-of-sample (last 40%)
+# split over EURUSDc, GBPUSDc, USDJPYc, AUDUSDc. The previous H1 settings
+# are kept in strategy_h1_original.yaml.
+# Two strategies run together on one account, each with its own magic
+# (execution.magic + magic_offset) and risk. Backtest 2026-12-23, 0.20% each,
+# max 8 positions: +10.4%, DD -1.8%, Sharpe 1.77. To run just one, keep one
+# entry here, or delete `strategies:` and use `strategy: trend_ema_cross`.
+strategies:
+  - name: trend_ema_cross     # EMA20/60 cross, H4, D1 EMA50 filter
+    risk_per_trade_pct: 0.20
+    magic_offset: 0           # magic 20260101
+  - name: smc                 # liquidity sweep + CHoCH, see the smc block
+    risk_per_trade_pct: 0.20
+    magic_offset: 1           # magic 20260102
+symbols:                      # traded together on one account
+  - EURUSDc
+  - GBPUSDc
+  - USDJPYc
+  - AUDUSDc
+timeframe: H4                 # was H1: H1 lost money on most symbols
+
+indicators:
+  ema_fast: 20
+  ema_slow: 60
+  ema_trend: 200
+  adx_period: 14
+  atr_period: 14
+
+filters:
+  adx_floor: 18.0             # was 22: H4 trends show up at a lower ADX
+  vol_min_ratio: 0.6          # ATR relative to its own median
+  vol_max_ratio: 2.5
+  max_spread_multiple: 2.0    # versus the median spread
+  session_start_utc: 0        # was 6-20: on H4 a session filter only
+  session_end_utc: 24         # removed good trades
+  htf_timeframe: D1           # trend filter on a higher timeframe:
+  htf_ema: 50                 # buy only if the last closed D1 bar is above
+                              # its EMA50, sell only if below; 0 = off
+
+smc:                          # settings of the smc strategy
+  # Best region from the 2026-12-23 backtests: enter after a liquidity
+  # sweep confirmed by a CHoCH, on H4, without the D1 filter.
+  entry_mode: sweep           # sweep, or retest (of an order block / FVG)
+  sweep_confirm: choch        # choch, or close (enter on the sweep bar)
+  sweep_window: 20            # bars a sweep may wait for its choch
+  swing_length: 4             # fractal bars each side of a swing
+  target_mode: rr             # rr, or liquidity (last opposite swing)
+  target_rr: 3.0
+  sl_buffer_atr: 0.2          # stop this far beyond the sweep / zone
+  min_stop_atr: 0.5
+  max_stop_atr: 4.0
+  exit_on_choch: false
+  htf_ema: 0                  # overrides filters.htf_ema for smc; 0 = off
+  # retest mode only:
+  zone_type: ob               # ob (order block) or fvg (fair value gap)
+  fvg_pick: last              # fvg only: last (nearest the break) or largest
+  fvg_min_atr: 0.1            # fvg only: ignore gaps smaller than this x ATR
+  stop_at: zone               # zone edge, or swing (where the move started)
+  ob_max_age: 60              # bars a zone stays valid
+
+risk:
+  risk_per_trade_pct: 0.25    # default; each strategy above sets its own
+  stop_atr: 3.0               # was 2.0: tighter stops were hit by noise
+  target_atr: 6.0             # was 4.0: keeps the 1:2 reward/risk
+  max_lot_per_order: 0.50
+  max_positions: 8            # account-wide, all strategies; set the EA's
+                              # InpMaxPositions to match
+  daily_loss_limit_pct: 3.0
+  min_margin_level_pct: 300.0
+
+costs:
+  spread_points: 12.0
+  commission_per_lot: 0.0     # was 7.0: this Exness cent account charges none
+  slippage_points: 2.0
+  swap_long_per_lot: -3.0
+  swap_short_per_lot: 0.5
+
+execution:
+  magic: 20260101             # base magic; the EA owns InpMagicCount from here
+  dry_run: true               # keep this true until you have tested
+  poll_seconds: 5.0
+  bars_to_load: 800

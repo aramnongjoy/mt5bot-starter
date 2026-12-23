@@ -1,0 +1,40 @@
+# config/strategy.yaml
+symbol: EURUSDc
+timeframe: H1
+
+indicators:
+  ema_fast: 20
+  ema_slow: 60
+  ema_trend: 200
+  adx_period: 14
+  atr_period: 14
+
+filters:
+  adx_floor: 22.0             # below this the market has no direction
+  vol_min_ratio: 0.6          # ATR relative to its own median
+  vol_max_ratio: 2.5
+  max_spread_multiple: 2.0    # versus the median spread
+  session_start_utc: 6
+  session_end_utc: 20
+
+risk:
+  risk_per_trade_pct: 0.5
+  stop_atr: 2.0
+  target_atr: 4.0
+  max_lot_per_order: 0.50
+  max_positions: 2
+  daily_loss_limit_pct: 3.0
+  min_margin_level_pct: 300.0
+
+costs:
+  spread_points: 12.0
+  commission_per_lot: 7.0
+  slippage_points: 2.0
+  swap_long_per_lot: -3.0
+  swap_short_per_lot: 0.5
+
+execution:
+  magic: 20260101
+  dry_run: true               # keep this true until you have tested
+  poll_seconds: 5.0
+  bars_to_load: 800
