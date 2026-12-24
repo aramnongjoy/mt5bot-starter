@@ -34,6 +34,9 @@ def main() -> int:
                         help="starting equity in account currency")
     parser.add_argument("--symbols", nargs="+", default=None,
                         help="override the symbols in config/strategy.yaml")
+    parser.add_argument("--timeframe", default=None,
+                        help="override the timeframe of every strategy, "
+                             "e.g. H1 or M15")
     parser.add_argument("--strategies", nargs="+", default=None,
                         help="run only these of the configured strategies")
     parser.add_argument("--chart", default="backtest.png")
@@ -44,6 +47,11 @@ def main() -> int:
         (PROJECT_ROOT / "config" / "strategy.yaml").read_text(encoding="utf-8")
     )
 
+    if args.timeframe:
+        config["timeframe"] = args.timeframe
+        for entry in config.get("strategies") or []:
+            if isinstance(entry, dict):
+                entry.pop("timeframe", None)
     slots = strategy_slots(config)
     if args.strategies:
         slots = [slot for slot in slots if slot.name in args.strategies]
