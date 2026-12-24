@@ -69,6 +69,7 @@ class FileBridge:
         self.inbox = self.root / "to_py"
         self.archive = self.root / "archive"
         self._last_ts = ""
+        self.recent: dict[str, Envelope] = {}    # id -> envelope, newest last
         for folder in (self.outbox, self.inbox, self.archive):
             folder.mkdir(parents=True, exist_ok=True)
         log.info("bridge folder: %s", self.root)
@@ -91,6 +92,11 @@ class FileBridge:
 
         temporary.write_text(envelope.to_json(), encoding="utf-8")
         os.replace(temporary, final)
+
+        # Remember recent messages so replies can be matched to them
+        self.recent[envelope.id] = envelope
+        while len(self.recent) > 200:
+            self.recent.pop(next(iter(self.recent)))
 
         log.debug("sent %s as %s", envelope.type, final.name)
         return final

@@ -18,6 +18,7 @@ from mt5bot.bridge import Envelope, FileBridge
 from mt5bot.connection import mt5_session, preflight
 from mt5bot.market_data import (RatesCache, SymbolSpec, latest_bars,
                                 measure_server_offset)
+from mt5bot.notify import LineNotifier, PositionWatcher, dry_run_message
 from mt5bot.risk import position_size
 from mt5bot.strategy import build_strategy, config_symbols, strategy_slots
 
@@ -254,6 +255,28 @@ class MultiRunner:
         return self.running and all(r.running for r in self.runners)
 
     def run(self, settings: Mt5Settings) -> None:
+        notifier = LineNotifier.from_env()
+        try:
+            self._run(settings, notifier)
+        finally:
+            notifier.send("⏹ บอทหยุดทำงาน")
+            notifier.close()
+
+    def _handle_reply(self, reply: dict, notifier: LineNotifier) -> None:
+        payload = reply.get("payload", reply)
+        log.info("EA: %s", payload)
+        if reply.get("type") != "ack" or not notifier.notify_dry_run:
+            return
+        sent = self.bridge.recent.get(str(payload.get("request_id", "")))
+        if sent is None or sent.type != "signal":
+            return
+        ok, note = bool(payload.get("ok")), str(payload.get("note", ""))
+        # Real fills are announced by the PositionWatcher; here only the
+        # signals that did not become positions: dry runs and rejections.
+        if (ok and note == "dry run") or not ok:
+            notifier.send(dry_run_message(sent.payload, note, ok))
+
+    def _run(self, settings: Mt5Settings, notifier: LineNotifier) -> None:
         poll = float(self.execution.get("poll_seconds", 5.0))
         symbols = [r.symbol for r in self.runners]
 
@@ -283,6 +306,17 @@ class MultiRunner:
                      ", ".join(dict.fromkeys(r.symbol for r in active)),
                      self.execution.get("dry_run", True))
 
+            watcher = PositionWatcher(
+                notifier, {r.magic: r.strategy.name for r in active})
+            already_open = watcher.prime()
+            symbols_text = ", ".join(dict.fromkeys(r.symbol for r in active))
+            notifier.send(
+                "▶️ บอทเริ่มทำงาน\n"
+                + "\n".join(f"• {p}" for p in plans)
+                + f"\nคู่เงิน: {symbols_text}"
+                + f"\nออร์เดอร์ของบอทที่เปิดอยู่: {already_open}")
+            halted_before = False
+
             while self._keep_going():
                 for runner in active:
                     if not self._keep_going():
@@ -299,6 +333,18 @@ class MultiRunner:
                 }))
 
                 for reply in self.bridge.receive():
-                    log.info("EA: %s", reply.get("payload", reply))
+                    self._handle_reply(reply, notifier)
+
+                try:
+                    watcher.poll()
+                except Exception:
+                    log.exception("position watch failed, continuing")
+
+                halted_now = any(r.state.halted for r in active)
+                if halted_now and not halted_before:
+                    reasons = {r.state.halt_reason for r in active
+                               if r.state.halted}
+                    notifier.send("⛔ หยุดเทรดวันนี้: " + "; ".join(reasons))
+                halted_before = halted_now
 
                 time.sleep(poll)
